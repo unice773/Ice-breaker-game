@@ -1,6 +1,7 @@
 import tkinter as tk
 import random
 import math
+import time
 
 # =====================================
 # WINDOW
@@ -48,7 +49,7 @@ CENTER_Y = 205
 
 START_RADIUS = 125
 POINT_COUNT = 64
-MAX_HITS = 150
+MAX_HITS = 300
 GAME_TIME = 60
 
 score = 0
@@ -64,6 +65,7 @@ snow_style = "powder"
 snow_active = True
 game_over = False
 timer_job = None
+start_time = None
 
 # =====================================
 # SNOWBALL CREATION
@@ -498,55 +500,138 @@ def shake_snow(step=0):
 
 
 # =====================================
+# GAME RESULT
+# =====================================
+
+def show_result(result, elapsed):
+
+    canvas.delete("all")
+
+    if result == "win":
+
+        remaining = max(0, GAME_TIME - elapsed)
+
+        canvas.create_text(
+            350, 85,
+            text="YOU WIN!",
+            font=("Arial", 40, "bold"),
+            fill="#16865b"
+        )
+
+        canvas.create_text(
+            350, 155,
+            text="SNOWBALL BROKEN!",
+            font=("Arial", 23, "bold"),
+            fill="#287da5"
+        )
+
+        canvas.create_text(
+            350, 225,
+            text=f"TIME TAKEN: {elapsed:.1f} SECONDS",
+            font=("Arial", 21, "bold"),
+            fill="#287da5"
+        )
+
+        canvas.create_text(
+            350, 275,
+            text=f"TIME REMAINING: {remaining:.1f} SECONDS",
+            font=("Arial", 18, "bold"),
+            fill="#62bde5"
+        )
+
+        canvas.create_text(
+            350, 330,
+            text=f"FINAL SCORE: {score}  |  HITS: {hits}/{MAX_HITS}",
+            font=("Arial", 17, "bold"),
+            fill="#287da5"
+        )
+
+        instruction.config(text="CONGRATULATIONS! YOU BROKE THE SNOWBALL!")
+
+    else:
+
+        canvas.create_text(
+            350, 85,
+            text="YOU LOSE!",
+            font=("Arial", 40, "bold"),
+            fill="#c94b59"
+        )
+
+        canvas.create_text(
+            350, 165,
+            text="TIME'S UP!",
+            font=("Arial", 27, "bold"),
+            fill="#287da5"
+        )
+
+        canvas.create_text(
+            350, 235,
+            text=f"FINAL SCORE: {score}",
+            font=("Arial", 23, "bold"),
+            fill="#287da5"
+        )
+
+        canvas.create_text(
+            350, 285,
+            text=f"PROGRESS: {hits}/{MAX_HITS} HITS",
+            font=("Arial", 19, "bold"),
+            fill="#287da5"
+        )
+
+        canvas.create_text(
+            350, 335,
+            text="TARGET NOT REACHED!",
+            font=("Arial", 18, "bold"),
+            fill="#c94b59"
+        )
+
+        instruction.config(text="TIME'S UP! TRY AGAIN!")
+
+
+def finish_game(result):
+
+    global game_over, snow_active, timer_job
+
+    if game_over:
+        return
+
+    game_over = True
+    snow_active = False
+
+    if timer_job is not None:
+        root.after_cancel(timer_job)
+        timer_job = None
+
+    elapsed = min(GAME_TIME, time.monotonic() - start_time)
+
+    canvas.unbind("<Button-1>")
+
+    if result == "win":
+        # Keep the satisfying snow-shatter effect before showing the result.
+        canvas.delete("body")
+        canvas.delete("crack")
+
+        make_snow_pieces(
+            CENTER_X,
+            CENTER_Y,
+            amount=55
+        )
+
+        instruction.config(text="SNOWBALL BROKEN!")
+
+        root.after(1200, lambda: show_result("win", elapsed))
+
+    else:
+        show_result("lose", elapsed)
+
+
+# =====================================
 # BREAK SNOWBALL
 # =====================================
 
 def break_snowball():
 
-    global snow_active
-
-    snow_active = False
-
-    canvas.delete("body")
-    canvas.delete("crack")
-
-    make_snow_pieces(
-        CENTER_X,
-        CENTER_Y,
-        amount=55
-    )
-
-    instruction.config(
-        text=f"SNOWBALL BROKEN! SCORE: {score} ❄"
-    )
-
-    root.after(1600, reset_snowball)
-
-
-# =====================================
-# RESET SNOWBALL
-# =====================================
-
-def reset_snowball():
-
-    global hits, snow_active, cracks
-
-    if game_over:
-        return
-
-    canvas.delete("body")
-    canvas.delete("crack")
-
-    hits = 0
-    cracks = []
-    snow_active = True
-
-    create_snowball_shape()
-    draw_snowball()
-
-    instruction.config(
-        text=f"TIME: {time_left} | SCORE: {score} | HITS: 0/{MAX_HITS}"
-    )
+    finish_game("win")
 
 
 # =====================================
@@ -584,12 +669,17 @@ def hit_snowball(event):
     )
 
     if hits >= MAX_HITS:
-
         break_snowball()
         return
 
+    elapsed = time.monotonic() - start_time
+    time_left_now = max(0, GAME_TIME - elapsed)
+
     instruction.config(
-        text=f"TIME: {time_left} | SCORE: {score} | HITS: {hits}/{MAX_HITS}"
+        text=(
+            f"TIME: {time_left_now:.1f} | "
+            f"SCORE: {score} | HITS: {hits}/{MAX_HITS}"
+        )
     )
 
 
@@ -599,58 +689,28 @@ def hit_snowball(event):
 
 def countdown():
 
-    global time_left, game_over, timer_job
+    global timer_job, time_left
 
     timer_job = None
 
     if game_over:
         return
 
-    if time_left > 0:
+    elapsed = time.monotonic() - start_time
+    time_left = max(0, GAME_TIME - elapsed)
 
-        instruction.config(
-            text=f"TIME: {time_left} | SCORE: {score} | HITS: {hits}/{MAX_HITS}"
+    if elapsed >= GAME_TIME:
+        finish_game("lose")
+        return
+
+    instruction.config(
+        text=(
+            f"TIME: {time_left:.1f} | "
+            f"SCORE: {score} | HITS: {hits}/{MAX_HITS}"
         )
+    )
 
-        time_left -= 1
-
-        timer_job = root.after(
-            1000,
-            countdown
-        )
-
-    else:
-
-        game_over = True
-
-        canvas.unbind("<Button-1>")
-
-        canvas.delete("all")
-
-        canvas.create_text(
-            350, 120,
-            text="TIME'S UP!",
-            font=("Arial", 38, "bold"),
-            fill="#287da5"
-        )
-
-        canvas.create_text(
-            350, 205,
-            text=f"FINAL SCORE: {score}",
-            font=("Arial", 28, "bold"),
-            fill="#287da5"
-        )
-
-        canvas.create_text(
-            350, 285,
-            text="GREAT JOB! ❄",
-            font=("Arial", 28, "bold"),
-            fill="#62bde5"
-        )
-
-        instruction.config(
-            text="THANK YOU FOR PLAYING!"
-        )
+    timer_job = root.after(100, countdown)
 
 
 # =====================================
@@ -659,7 +719,7 @@ def countdown():
 
 def restart_game():
 
-    global score, hits, time_left
+    global score, hits, time_left, start_time
     global game_over, snow_active
     global snow_particles, cracks, timer_job
 
@@ -671,6 +731,7 @@ def restart_game():
     score = 0
     hits = 0
     time_left = GAME_TIME
+    start_time = time.monotonic()
 
     snow_particles = []
     cracks = []
@@ -689,7 +750,7 @@ def restart_game():
     )
 
     instruction.config(
-        text=f"TIME: {GAME_TIME} | SCORE: 0 | HITS: 0/{MAX_HITS}"
+        text=f"TIME: {GAME_TIME:.1f} | SCORE: 0 | HITS: 0/{MAX_HITS}"
     )
 
     countdown()
@@ -718,6 +779,8 @@ restart_button.pack(pady=10)
 # =====================================
 # START GAME
 # =====================================
+
+start_time = time.monotonic()
 
 create_snowball_shape()
 
